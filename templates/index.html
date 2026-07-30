@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grid Demand Forecast &amp; Dispatch</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --navy: #1B3A5B; --teal: #2C7A9E; --amber: #C77D30; --green: #2f8f5b;
+    --ink: #1f2933; --mut: #6b7684; --line: #e3e8ec; --bg: #f4f6f8;
+    --ok: #2f8f5b; --watch: #c77d30; --retrain: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Segoe UI", Calibri, sans-serif;
+    max-width: 1180px; margin: 0 auto; padding: 24px 20px 60px;
+    color: var(--ink); background: var(--bg); line-height: 1.45;
+  }
+  header { display: flex; justify-content: space-between; align-items: flex-start;
+            margin-bottom: 14px; flex-wrap: wrap; gap: 12px; }
+  h1 { font-size: 20px; color: var(--navy); margin: 0 0 2px; font-weight: 700; }
+  .subtitle { color: var(--mut); font-size: 12.5px; }
+  .clock { text-align: right; font-size: 12.5px; color: var(--mut); }
+  .clock .time { font-size: 18px; font-weight: 700; color: var(--navy); font-variant-numeric: tabular-nums; }
+
+  .demo-banner {
+    background: #eaf1f6; border: 1px solid #bcd4e3; border-left: 5px solid var(--teal);
+    border-radius: 8px; padding: 10px 14px; font-size: 12px; color: #123a52; margin-bottom: 16px;
+  }
+  .demo-banner b { color: var(--navy); }
+
+  .controlbar {
+    background: #fff; border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 18px; display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap;
+    margin-bottom: 18px;
+  }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 11px; font-weight: 700; color: var(--mut);
+                 text-transform: uppercase; letter-spacing: .04em; }
+  select, input[type=number] {
+    padding: 7px 9px; border-radius: 6px; border: 1px solid #ccd3d9;
+    font-size: 13.5px; background: #fff; min-width: 100px;
+  }
+  .btn { border: none; padding: 9px 18px; border-radius: 6px; cursor: pointer;
+         font-size: 13.5px; font-weight: 600; }
+  .btn-primary { background: var(--amber); color: #fff; }
+  .btn-primary:hover { background: #b06a24; }
+  .btn-secondary { background: #fff; color: var(--navy); border: 1px solid var(--line); }
+  .btn-secondary:hover { border-color: var(--teal); color: var(--teal); }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .spacer { flex: 1 1 auto; }
+
+  .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+  @media (max-width: 860px) { .kpi-strip { grid-template-columns: 1fr 1fr; } }
+  .kpi { background: #fff; border: 1px solid var(--line); border-radius: 10px;
+         padding: 14px 16px; border-top: 4px solid var(--teal); }
+  .kpi.amber { border-top-color: var(--amber); }
+  .kpi.green { border-top-color: var(--green); }
+  .kpi.navy  { border-top-color: var(--navy); }
+  .kpi .l { font-size: 11px; color: var(--mut); text-transform: uppercase; letter-spacing: .03em; font-weight: 700; }
+  .kpi .n { font-size: 26px; font-weight: 700; color: var(--navy); font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .kpi .s { font-size: 11.5px; color: var(--mut); margin-top: 2px; }
+
+  .row { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; margin-bottom: 14px; }
+  .row.secondary { grid-template-columns: 1fr 1fr; }
+  @media (max-width: 860px) { .row, .row.secondary { grid-template-columns: 1fr; } }
+  .panel { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+  .panel h2 { font-size: 13.5px; color: var(--navy); margin: 0 0 3px;
+              text-transform: uppercase; letter-spacing: .04em; }
+  .panel .sub { font-size: 12px; color: var(--mut); margin: 0 0 12px; }
+  .section-label { font-size: 12px; font-weight: 700; color: var(--mut); text-transform: uppercase;
+                    letter-spacing: .05em; margin: 22px 0 8px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+
+  canvas { max-height: 230px; }
+  #carbonChart2 { max-height: 190px; }
+
+  .clean-callout { text-align: center; padding: 4px 0 10px; }
+  .clean-callout .pct { font-size: 42px; font-weight: 800; color: var(--green); line-height: 1; }
+  .clean-callout .pct.mid { color: var(--amber); }
+  .clean-callout .pct.low { color: var(--retrain); }
+  .clean-callout .lbl { font-size: 11.5px; color: var(--mut); text-transform: uppercase; letter-spacing: .04em; }
+  .carbon-sentence { font-size: 13px; text-align: center; color: var(--ink); margin-top: 6px;
+                      background: var(--bg); border-radius: 6px; padding: 8px 10px; }
+  .avail-note { font-size: 11px; color: var(--mut); text-align: center; margin-top: 8px; font-style: italic; }
+
+  .freshness { font-size: 12px; color: var(--mut); background: var(--bg);
+               border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; margin-top: 10px; }
+  .status-line { font-size: 12.5px; color: var(--mut); margin: 6px 0; }
+  .err { color: var(--retrain); }
+
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; margin-top: 4px; }
+  th, td { border: 1px solid var(--line); padding: 5px 8px; text-align: right; }
+  th { background: var(--navy); color: #fff; text-align: left; font-weight: 600; font-size: 11px; }
+  td:first-child { text-align: left; }
+
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 100px;
+          font-size: 11px; font-weight: 700; letter-spacing: .02em; color: #fff; }
+  .pill.ok { background: var(--ok); } .pill.watch { background: var(--watch); } .pill.retrain { background: var(--retrain); }
+  .health-row { display: flex; justify-content: space-between; align-items: center;
+                padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+  .health-row:last-child { border-bottom: none; }
+
+  .note { background: #fff8e6; border: 1px solid #f0d98c; border-radius: 8px;
+          padding: 12px 16px; font-size: 12px; color: #4a3c14; margin-top: 18px; }
+
+  .retrain-btn { background: none; border: 1px solid var(--line); color: var(--mut);
+                 padding: 5px 11px; border-radius: 6px; font-size: 11.5px; cursor: pointer; }
+  .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(20,30,40,.45);
+                     align-items: center; justify-content: center; z-index: 10; }
+  .modal { background: #fff; border-radius: 10px; padding: 24px 26px; max-width: 420px;
+           box-shadow: 0 12px 40px rgba(0,0,0,.2); }
+  .modal h3 { margin-top: 0; color: var(--navy); font-size: 15px; }
+  .modal p { font-size: 13px; }
+  .modal button { margin-top: 8px; background: var(--navy); color: #fff; border: none;
+                  padding: 7px 14px; border-radius: 6px; cursor: pointer; }
+  .info-icon {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 15px; height: 15px; border-radius: 50%; background: var(--line);
+    color: var(--mut); font-size: 10px; font-weight: 700; cursor: help;
+    margin-left: 5px; position: relative; vertical-align: middle;
+  }
+  .info-icon .tooltip {
+    display: none; position: absolute; bottom: 21px; left: 50%; transform: translateX(-50%);
+    width: 220px; background: var(--navy); color: #fff; padding: 9px 11px; border-radius: 8px;
+    font-size: 11.5px; font-weight: 400; line-height: 1.4; z-index: 30; text-align: left;
+    box-shadow: 0 6px 20px rgba(0,0,0,.25);
+  }
+  .info-icon .tooltip b { color: var(--amber); display: block; margin-bottom: 4px; font-size: 11px; }
+  .info-icon:hover .tooltip { display: block; }
+  .info-icon .tooltip::after {
+    content: ""; position: absolute; top: 100%; left: 50%; margin-left: -5px;
+    border-width: 5px; border-style: solid; border-color: var(--navy) transparent transparent transparent;
+  }
+  .comp-row { display: flex; align-items: center; gap: 12px; padding: 9px 0;
+              border-bottom: 1px solid var(--line); }
+  .comp-row:last-child { border-bottom: none; }
+  .comp-icon { font-size: 22px; width: 30px; text-align: center; flex-shrink: 0; }
+  .comp-body { flex: 1; }
+  .comp-n { font-size: 19px; font-weight: 700; color: var(--navy); font-variant-numeric: tabular-nums; }
+  .comp-l { font-size: 12px; color: var(--mut); }
+  .comp-bar { height: 5px; background: var(--line); border-radius: 3px; margin-top: 5px; overflow: hidden; }
+  .comp-bar div { height: 100%; background: var(--amber); border-radius: 3px; transition: width .3s; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Grid Demand &amp; Carbon Dashboard</h1>
+    <div class="subtitle">CISO &amp; ERCO &middot; live XGBoost forecasting + carbon-aware dispatch</div>
+  </div>
+  <div class="clock">
+    <div class="l">Device time</div>
+    <div class="time" id="clock">--:--:--</div>
+  </div>
+</header>
+
+{% if load_error %}
+  <div class="panel err">Model bundle failed to load: {{ load_error }}</div>
+{% else %}
+
+<div class="demo-banner">
+  <b>Two modes on this page.</b> <b>Live</b> (the button below) fetches real
+  weather and recent demand at the moment you click and predicts from that.
+  <b>Snapshot detail</b> (further down) replays one fixed moment captured when
+  the model was last exported — useful for reviewing baseline results, not a
+  live number. They're kept visually separate so they're never confused.
+</div>
+
+<div class="controlbar">
+  <div class="field"><label>Region</label>
+    <select name="region" id="ctl-region">{% for r in regions %}<option value="{{ r }}">{{ r }}</option>{% endfor %}</select>
+  </div>
+  <div class="field"><label>Horizon</label>
+    <select name="horizon" id="ctl-horizon">{% for h in horizons %}<option value="{{ h }}">{{ h }} h</option>{% endfor %}</select>
+  </div>
+  <div class="field"><label>Carbon price ($/tCO2)</label>
+    <input type="number" id="ctl-carbon" value="0" min="0" step="5" style="width:90px">
+  </div>
+  <button class="btn btn-primary" id="live-btn" type="button">Update live dashboard</button>
+  <div class="spacer"></div>
+  <button class="btn btn-secondary" id="explorer-btn" type="button">Explore carbon policy ↓</button>
+</div>
+
+<div id="live-status" class="status-line"></div>
+
+<!-- ============ KPI STRIP (live-driven) ============ -->
+<div class="kpi-strip">
+  <div class="kpi teal"><div class="l">Live demand forecast <span class="info-icon">?<span class="tooltip"><b>What is this, actually?</b>The model's best guess for electricity demand at a specific future hour, based on real weather and demand data fetched just now — not a stored example.</span></span></div><div class="n" id="kpi-demand">—</div><div class="s" id="kpi-target">select a region and click Update</div></div>
+  <div class="kpi navy"><div class="l">90% confidence range <span class="info-icon">?<span class="tooltip"><b>What is this, actually?</b>Not a single guess — a range. The model is 90% sure real demand lands somewhere inside it. A wider range means the model is less certain.</span></span></div><div class="n" id="kpi-range" style="font-size:19px;">—</div><div class="s">narrower = more confident</div></div>
+  <div class="kpi green"><div class="l">Clean energy this hour <span class="info-icon">?<span class="tooltip"><b>What is this, actually?</b>The share of the cheapest way to meet demand that comes from sources with no emissions (nuclear, hydro, wind, solar). A calculation, not a prediction.</span></span></div><div class="n" id="kpi-clean">—</div><div class="s">of the cheapest dispatch mix</div></div>
+  <div class="kpi amber"><div class="l">Carbon emitted <span class="info-icon">?<span class="tooltip"><b>What is this, actually?</b>How much CO2 the cheapest generation mix would produce to meet this hour's demand, at the carbon price you've set above.</span></span></div><div class="n" id="kpi-carbon">—</div><div class="s">tCO2, at the selected carbon price</div></div>
+</div>
+
+<!-- ============ PRIMARY: Live Demand + Carbon Impact ============ -->
+<div class="row">
+  <div class="panel">
+    <h2>Live Demand — History &amp; Forecast <span class="info-icon">?<span class="tooltip"><b>What is this, actually?</b>The solid line is real electricity demand from the last 3 days. The dot at the end is where the model predicts demand is headed, with its confidence range as two small marks.</span></span></h2>
+    <p class="sub">Real recent demand (last 72h) flowing into a forecast made from data fetched just now.</p>
+    <canvas id="liveChart"></canvas>
+    <div class="freshness" id="live-freshness" style="display:none;"></div>
+  </div>
+  <div class="panel">
+    <h2>Carbon Impact <span class="info-icon">?<span class="tooltip"><b>What is this, actually?</b>If the grid used the cheapest possible mix to meet the live forecast right now, this shows how much would be clean versus how much needs fossil fuel.</span></span></h2>
+    <p class="sub">What it would take to meet the live forecast right now.</p>
+    <canvas id="carbonChart2"></canvas>
+    <div class="clean-callout">
+      <div class="pct" id="clean-pct-big">—</div>
+      <div class="lbl">clean energy</div>
+    </div>
+    <p class="carbon-sentence" id="carbon-sentence">Click &ldquo;Update live dashboard&rdquo; to see today's mix.</p>
+    <p class="avail-note">Demand is live; wind/solar availability is this hour's recorded output (no live renewable forecast exists).</p>
+  </div>
+</div>
+
+<!-- ============ SECONDARY: Snapshot detail (collapsed until requested) ============ -->
+<div id="explorer-section" style="display:none;">
+  <div class="section-label">Carbon Policy Explorer — live data, interactive <span class="info-icon">?<span class="tooltip"><b>What is this, actually?</b>Drag the slider to see how putting a price on carbon changes which power sources get used to meet the live forecast — and what that costs.</span></span></div>
+
+  <div class="panel" style="margin-bottom:14px;">
+    <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
+      <div style="flex:1 1 320px;">
+        <label style="font-size:11px; font-weight:700; color:var(--mut); text-transform:uppercase; letter-spacing:.04em;">
+          Carbon price: <span id="slider-value" style="color:var(--navy); font-size:15px;">$0</span> /tCO2
+        </label>
+        <input type="range" id="carbon-slider" min="0" max="8" step="1" value="0" style="width:100%; margin-top:6px;">
+        <div style="display:flex; justify-content:space-between; font-size:10.5px; color:var(--mut); margin-top:2px;">
+          <span>$0</span><span>$25</span><span>$60</span><span>$100</span><span>$200</span>
+        </div>
+      </div>
+      <div style="display:flex; gap:22px;">
+        <div><div class="l" style="font-size:11px; color:var(--mut); font-weight:700; text-transform:uppercase;">Cost</div>
+             <div class="n" id="exp-cost" style="font-size:22px; font-weight:700; color:var(--navy);">—</div></div>
+        <div><div class="l" style="font-size:11px; color:var(--mut); font-weight:700; text-transform:uppercase;">Carbon</div>
+             <div class="n" id="exp-carbon" style="font-size:22px; font-weight:700; color:var(--amber);">—</div></div>
+        <div><div class="l" style="font-size:11px; color:var(--mut); font-weight:700; text-transform:uppercase;">Clean</div>
+             <div class="n" id="exp-clean" style="font-size:22px; font-weight:700; color:var(--green);">—</div></div>
+      </div>
+    </div>
+    <p class="carbon-sentence" id="exp-sentence" style="margin-top:12px;">Run a live update, then drag the slider.</p>
+  </div>
+
+  <div class="row secondary">
+    <div class="panel">
+      <h2>Generation Mix at This Carbon Price <span class="info-icon">?<span class="tooltip"><b>What is this, actually?</b>The cheapest combination of power sources that meets the live forecast, re-solved at whatever carbon price the slider is set to.</span></span></h2>
+      <p class="sub">Updates instantly as you move the slider — each bar is real optimizer output.</p>
+      <canvas id="expMixChart"></canvas>
+    </div>
+    <div class="panel">
+      <h2>What This Carbon Actually Means <span class="info-icon">?<span class="tooltip"><b>What is this, actually?</b>The emissions figure translated into familiar things, so a number like "22,573 tonnes" becomes something you can picture.</span></span></h2>
+      <p class="sub">This hour's emissions, compared to everyday sources. Each comparison is for a <b>full year</b> of that activity.</p>
+      <div id="comparison-list"></div>
+      <p class="status-line" id="comparison-note" style="margin-top:10px; font-style:italic;"></p>
+    </div>
+  </div>
+</div>
+
+<div class="panel" style="margin-top:14px;">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px;">
+    <h2 style="margin:0;">Model Health <span class="info-icon">?<span class="tooltip"><b>What is this, actually?</b>A signal for whether predictions are still as accurate as when the model was built. RETRAIN means real-world conditions have drifted enough to need a refresh.</span></span></h2>
+    <button class="retrain-btn" id="retrain-btn">Retrain model…</button>
+  </div>
+  <p class="sub">OK = normal error. WATCH / RETRAIN = the model has drifted and should be refreshed.</p>
+  <div id="health-body">Loading…</div>
+</div>
+
+<div class="note">
+  <b>Before interpreting any result:</b> generator cost and carbon figures are
+  illustrative (EPA eGRID&ndash;style), not real regional data; renewable
+  availability is recorded output, not a forecast, even in Live mode; snapshot
+  numbers reflect one fixed moment. Treat this as a decision-support prototype,
+  not a production planning tool.
+</div>
+
+<div class="modal-backdrop" id="modal">
+  <div class="modal">
+    <h3>Retraining is performed offline</h3>
+    <p>This app is self-contained by design — no database, no API keys needed
+       for snapshot mode. A real retrain takes 15&ndash;20 minutes and needs
+       the full pipeline, so it isn't triggered from a web click. Use Model
+       Health above to know <b>when</b> to retrain, then redeploy from the notebook.</p>
+    <button onclick="document.getElementById('modal').style.display='none'">Close</button>
+  </div>
+</div>
+
+<script>
+function tick() {
+  const now = new Date();
+  document.getElementById("clock").textContent = now.toLocaleTimeString('en-US');
+}
+tick(); setInterval(tick, 1000);
+
+function pillClass(level) { return level === "RETRAIN" ? "retrain" : level === "WATCH" ? "watch" : "ok"; }
+fetch("/api/model-health").then(r => r.json()).then(d => {
+  const body = document.getElementById("health-body");
+  if (!d.ok || !d.drift_status || Object.keys(d.drift_status).length === 0) {
+    body.innerHTML = "<p style='font-size:12.5px;color:var(--mut)'>No health snapshot in this bundle yet.</p>";
+    return;
+  }
+  let html = "";
+  for (const [region, byH] of Object.entries(d.drift_status)) {
+    for (const [h, s] of Object.entries(byH)) {
+      html += `<div class="health-row"><span>${region} &middot; ${h}h</span>
+               <span><span class="pill ${pillClass(s.level)}">${s.level}</span>
+               <span style="color:var(--mut); margin-left:8px;">${s.ratio}&times; normal error</span></span></div>`;
+    }
+  }
+  body.innerHTML = html;
+});
+document.getElementById("retrain-btn").addEventListener("click", () => {
+  document.getElementById("modal").style.display = "flex";
+});
+
+function carbonSentence(pct, region) {
+  if (pct >= 90) return `Almost entirely clean this hour — ${region} can meet live demand with very little fossil fuel.`;
+  if (pct >= 50) return `Mostly clean — over half of this hour's demand is met without burning fossil fuel.`;
+  if (pct >= 20) return `Mixed — a meaningful share of this hour's demand still needs fossil fuel.`;
+  return `Fossil-heavy this hour — clean sources cover only a small share of demand.`;
+}
+function cleanColorClass(pct) { return pct >= 60 ? "" : pct >= 30 ? "mid" : "low"; }
+
+let liveChart, carbonChart2;
+document.getElementById("live-btn").addEventListener("click", async () => {
+  const btn = document.getElementById("live-btn");
+  const statusEl = document.getElementById("live-status");
+  const region = document.getElementById("ctl-region").value;
+  const horizon = parseInt(document.getElementById("ctl-horizon").value, 10);
+  const carbonPrice = parseFloat(document.getElementById("ctl-carbon").value || "0");
+
+  btn.disabled = true;
+  statusEl.textContent = "Fetching live weather + recent demand, then predicting and solving dispatch…";
+
+  try {
+    const res = await fetch("/api/forecast-live", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ region, horizon, carbon_price: carbonPrice })
+    });
+    const data = await res.json();
+    if (!data.ok) { statusEl.textContent = "Live update failed: " + data.error; return; }
+    statusEl.textContent = "";
+
+    document.getElementById("kpi-demand").textContent = data.forecast_mwh.toLocaleString('en-US') + " MWh";
+    document.getElementById("kpi-target").textContent = "target " +
+        new Date(data.target).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+    document.getElementById("kpi-range").textContent = (data.p05 !== undefined)
+        ? `${data.p05.toLocaleString('en-US')}–${data.p95.toLocaleString('en-US')}` : "n/a";
+
+    const disp = data.dispatch || {};
+    document.getElementById("kpi-clean").textContent = (disp.clean_pct !== undefined) ? disp.clean_pct + "%" : "—";
+    document.getElementById("kpi-carbon").textContent = (disp.carbon !== undefined) ? disp.carbon.toLocaleString('en-US') : "—";
+
+    const hist = data.recent_history || [];
+    const labels = hist.map(p => new Date(p.ts).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric' }));
+    const values = hist.map(p => p.demand_mwh);
+    const targetLabel = new Date(data.target).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric' });
+    const allLabels = [...labels, targetLabel];
+    const historyData = [...values, null];
+    const forecastData = [...values.map(() => null), data.forecast_mwh];
+
+    const datasets = [
+      { label: "Recent actual demand", data: historyData, borderColor: "#1B3A5B", pointRadius: 2, tension: 0.2 },
+      { label: "Live forecast", data: forecastData, borderColor: "#C77D30", backgroundColor: "#C77D30", pointRadius: 7, showLine: false },
+    ];
+    if (data.p05 !== undefined) {
+      const bandLow = allLabels.map(() => null); bandLow[bandLow.length - 1] = data.p05;
+      const bandHigh = allLabels.map(() => null); bandHigh[bandHigh.length - 1] = data.p95;
+      datasets.push({ label: "90% range — low", data: bandLow, borderColor: "#C77D30", backgroundColor: "#C77D30", pointRadius: 6, pointStyle: "line", showLine: false });
+      datasets.push({ label: "90% range — high", data: bandHigh, borderColor: "#C77D30", backgroundColor: "#C77D30", pointRadius: 6, pointStyle: "line", showLine: false });
+    }
+    if (liveChart) liveChart.destroy();
+    liveChart = new Chart(document.getElementById("liveChart"), {
+      type: "line", data: { labels: allLabels, datasets },
+      options: { scales: { y: { title: { display: true, text: "MWh", font: { size: 11 } } } } }
+    });
+    document.getElementById("live-freshness").style.display = "block";
+    document.getElementById("live-freshness").innerHTML =
+      `<b>Origin:</b> ${new Date(data.origin).toLocaleString('en-US', {dateStyle:'medium', timeStyle:'short'})} ` +
+      `— the most recent hour with complete real data (may trail the clock above due to data-publication lag).`;
+
+    if (disp.mix) {
+      const cleanKeys = ["nuclear", "hydro", "wind", "solar"];
+      const cleanMwh = cleanKeys.reduce((s, k) => s + (disp.mix[k] || 0), 0);
+      const fossilMwh = Object.entries(disp.mix).filter(([k]) => !cleanKeys.includes(k))
+                               .reduce((s, [, v]) => s + v, 0);
+      if (carbonChart2) carbonChart2.destroy();
+      carbonChart2 = new Chart(document.getElementById("carbonChart2"), {
+        type: "doughnut",
+        data: { labels: ["Clean (nuclear/hydro/wind/solar)", "Fossil (gas/coal)"],
+                datasets: [{ data: [cleanMwh, fossilMwh], backgroundColor: ["#2f8f5b", "#8a8f98"] }] },
+        options: { plugins: { legend: { position: "bottom", labels: { font: { size: 11 } } } } }
+      });
+      const pctEl = document.getElementById("clean-pct-big");
+      pctEl.textContent = disp.clean_pct + "%";
+      pctEl.className = "pct " + cleanColorClass(disp.clean_pct);
+      document.getElementById("carbon-sentence").textContent = carbonSentence(disp.clean_pct, region);
+    }
+
+    // Feed the Carbon Policy Explorer with this run's pre-solved sweep, so the
+    // slider snaps between real optimizer results with no further network calls.
+    if (data.live_sweep && data.live_sweep.length) {
+      currentSweep = data.live_sweep;
+      const slider = document.getElementById("carbon-slider");
+      slider.max = currentSweep.length - 1;
+      slider.value = 0;
+      renderExplorer(0);
+    }
+  } catch (e) {
+    statusEl.textContent = "Live update failed: " + e;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+let expMixChart;
+let currentSweep = null;   // populated by the live update; the slider reads from it
+
+const COLORS_EXP = { nuclear:"#1B3A5B", hydro:"#2C7A9E", wind:"#7fb3d5",
+                      solar:"#C77D30", gas:"#8a8f98", coal:"#4a4e55" };
+
+function renderExplorer(idx) {
+  if (!currentSweep || !currentSweep.length) return;
+  const row = currentSweep[idx];
+
+  document.getElementById("slider-value").textContent = "$" + row.carbon_price;
+  document.getElementById("exp-cost").textContent = "$" + row.cost.toLocaleString('en-US');
+  document.getElementById("exp-carbon").textContent = row.carbon.toLocaleString('en-US');
+  document.getElementById("exp-clean").textContent = row.clean_pct + "%";
+
+  // Mix bar chart at this price
+  const sources = Object.keys(row.mix).filter(k => row.mix[k] > 0);
+  if (expMixChart) expMixChart.destroy();
+  expMixChart = new Chart(document.getElementById("expMixChart"), {
+    type: "bar",
+    data: { labels: sources, datasets: [{ data: sources.map(s => row.mix[s]),
+             backgroundColor: sources.map(s => COLORS_EXP[s] || "#999") }] },
+    options: { plugins: { legend: { display: false } },
+               scales: { y: { title: { display: true, text: "MWh", font: { size: 11 } } } } }
+  });
+
+  // Real-world comparison — translate tCO2 into familiar annual activities.
+  renderComparisons(row.carbon);
+
+  // Plain-language reading of THIS point vs. no policy
+  const base = currentSweep[0];
+  const cutPct = base.carbon > 0 ? Math.round((1 - row.carbon / base.carbon) * 100) : 0;
+  const risePct = base.cost > 0 ? Math.round((row.cost / base.cost - 1) * 100) : 0;
+  let sentence;
+  if (row.carbon_price === 0) {
+    sentence = `With no carbon price, the grid uses the cheapest mix available — ${row.clean_pct}% of it clean.`;
+  } else if (cutPct === 0) {
+    sentence = `At $${row.carbon_price}/tCO2, emissions don't fall any further — there's no cleaner option left to switch to, only higher costs (+${risePct}%).`;
+  } else {
+    sentence = `At $${row.carbon_price}/tCO2, emissions fall ${cutPct}% versus no policy, while costs rise ${risePct}%.`;
+  }
+  document.getElementById("exp-sentence").textContent = sentence;
+}
+
+// Per-YEAR emission factors (tCO2), from standard published averages:
+// EPA passenger vehicle ~4.6 t/yr; EPA average US home energy ~7.5 t/yr;
+// average US per-capita footprint ~16 t/yr; ~1 t per transatlantic round trip;
+// EPA urban tree sequestration ~0.06 t/yr.
+const COMPARISONS = [
+  { icon: "\u{1F697}", factor: 4.6,  label: "cars driven for a full year" },
+  { icon: "\u{1F3E0}", factor: 7.5,  label: "homes powered for a full year" },
+  { icon: "\u{1F464}", factor: 16.0, label: "people's total yearly carbon footprint" },
+  { icon: "\u{2708}",  factor: 1.0,  label: "round-trip New York \u2192 London flights" },
+];
+
+function renderComparisons(carbonTco2) {
+  const el = document.getElementById("comparison-list");
+  if (!el) return;
+
+  // Fully clean hour — no emissions to compare. Real case for CISO.
+  if (!carbonTco2 || carbonTco2 <= 0) {
+    el.innerHTML = `<div style="text-align:center; padding:22px 0;">
+        <div style="font-size:40px; font-weight:800; color:var(--green); line-height:1;">0</div>
+        <div style="font-size:12.5px; color:var(--mut); margin-top:4px;">tonnes of CO2 emitted this hour</div>
+        <div style="font-size:13px; color:var(--ink); margin-top:10px;">
+          Demand is fully met by clean sources — nothing to compare.</div>
+      </div>`;
+    document.getElementById("comparison-note").textContent = "";
+    return;
+  }
+
+  const rows = COMPARISONS.map(c => ({ ...c, n: carbonTco2 / c.factor }));
+  const maxN = Math.max(...rows.map(r => r.n));
+  el.innerHTML = rows.map(r => `
+    <div class="comp-row">
+      <div class="comp-icon">${r.icon}</div>
+      <div class="comp-body">
+        <div class="comp-n">${Math.round(r.n).toLocaleString('en-US')}</div>
+        <div class="comp-l">${r.label}</div>
+        <div class="comp-bar"><div style="width:${Math.max(2, 100 * r.n / maxN)}%"></div></div>
+      </div>
+    </div>`).join("");
+
+  const trees = Math.round(carbonTco2 / 0.06);
+  document.getElementById("comparison-note").innerHTML =
+    `It would take about <b>${trees.toLocaleString('en-US')} trees</b> growing for a full year to absorb ` +
+    `this single hour's emissions. Comparisons are illustrative, using standard published averages.`;
+}
+
+document.getElementById("explorer-btn").addEventListener("click", () => {
+  const section = document.getElementById("explorer-section");
+  section.style.display = "block";
+  section.scrollIntoView({ behavior: "smooth" });
+  if (!currentSweep) {
+    document.getElementById("exp-sentence").textContent =
+      "Click \u201cUpdate live dashboard\u201d first — the explorer uses that live forecast.";
+  }
+});
+
+document.getElementById("carbon-slider").addEventListener("input", (e) => {
+  renderExplorer(parseInt(e.target.value, 10));
+});
+</script>
+
+{% endif %}
+</body>
+</html>

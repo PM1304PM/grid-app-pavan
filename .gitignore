@@ -1,0 +1,89 @@
+# ============================================================
+# Secrets — NEVER commit these
+# ============================================================
+.env
+.env.local
+*.key
+secrets.json
+# (.env.example IS committed on purpose — it documents which
+#  variables are needed, without containing real values.)
+
+# ============================================================
+# Python
+# ============================================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# ============================================================
+# Virtual environments
+# ============================================================
+.venv/
+venv/
+ENV/
+env/
+
+# ============================================================
+# Data — the SQLite DB is large, regenerable, and belongs in
+# Drive/local storage, not source control.
+# ============================================================
+*.sqlite
+*.sqlite3
+*.db
+data/
+*.csv
+*.parquet
+
+# ============================================================
+# Model artifacts
+# ============================================================
+# The serving bundle IS committed (~38 MB) so the app runs for
+# anyone who clones this repo — matches the recommended layout.
+# To exclude it instead, uncomment the next line:
+# model/*.joblib
+#
+# Other model formats are not committed:
+*.pkl
+*.pickle
+*.h5
+*.keras
+*.pt
+*.pth
+
+# ============================================================
+# Notebooks
+# ============================================================
+.ipynb_checkpoints/
+# Clear notebook outputs before committing (Colab: Edit > Clear all outputs)
+# — keeps the repo small and avoids leaking anything printed in output cells.
+
+# ============================================================
+# Editors / IDEs
+# ============================================================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ============================================================
+# OS noise
+# ============================================================
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ============================================================
+# Logs & temp
+# ============================================================
+*.log
+logs/
+tmp/
+temp/
+.cache/
