@@ -1,0 +1,34 @@
+# Keep the image small, and never let dev-only files or secrets into it.
+
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Secrets — belongs in Secret Manager, never baked into the image
+.env
+.env.local
+*.key
+
+# Dev/test-only files — not needed at runtime
+test_app.py
+load_test.py
+.git/
+.gitignore
+.github/
+
+# Local data — the deployed app doesn't touch a database
+*.sqlite
+*.sqlite3
+data/
+
+# Docs and notebooks — not needed inside the container
+README.md
+DASHBOARD_WALKTHROUGH.md
+notebooks/
+*.ipynb
+
+# OS noise
+.DS_Store
+Thumbs.db
