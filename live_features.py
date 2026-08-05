@@ -54,16 +54,26 @@ MAX_HISTORY_HOURS = max(LAG_HOURS + ROLLING_WINDOWS)  # 168 — how far back fea
 # =============================================================================
 # 1. LIVE DATA FETCHERS
 # =============================================================================
-def fetch_live_weather(weather_points, hours_ahead=192, max_retries=3):
+def fetch_live_weather(weather_points, hours_ahead=192, max_retries=3, past_days=3):
     """weather_points: [{"lat":, "lon":, "weight":}, ...] for one region.
     Returns an hourly, UTC-indexed DataFrame of weighted-average weather,
-    covering roughly now through `hours_ahead` hours forward."""
+    covering `past_days` days back through `hours_ahead` hours forward.
+
+    past_days matters for SHORT horizons specifically: demand data lags "now"
+    by a few hours (EIA's publication delay), while forecast-only weather used
+    to start exactly at "now" — leaving a gap short horizons could fall into
+    entirely (a 1h-ahead row needs demand near "now" AND weather near "now",
+    and if weather didn't reach back far enough, no row satisfies both at
+    once). past_days=3 gives comfortable margin above any lag actually
+    observed so far.
+    """
     frames = []
     for pt in weather_points:
         params = {
             "latitude": pt["lat"], "longitude": pt["lon"],
             "hourly": ",".join(WEATHER_VARS),
             "forecast_days": max(2, (hours_ahead // 24) + 2),
+            "past_days": past_days,
             "timezone": "UTC",
         }
         for attempt in range(max_retries):

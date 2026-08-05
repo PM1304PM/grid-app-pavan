@@ -1,21 +1,11 @@
 """
 app.py — Flask app for the grid demand forecast + dispatch optimizer.
 
-Loads the model bundle at startup and keeps it warm in memory. Two modes,
-selected automatically by whether GCS_BUCKET is set:
-
-  - GCS_BUCKET set:     downloads the bundle from Cloud Storage, then a
-                        background thread re-checks every RELOAD_INTERVAL_
-                        SECONDS and hot-swaps in a newer version with NO
-                        redeploy needed. This is what "retrain -> live" uses.
-  - GCS_BUCKET unset:   loads once from MODEL_PATH (local file / the copy
-                        baked into the Docker image) — unchanged from before,
-                        so local dev and the existing deploy keep working
-                        exactly as already tested.
+Loads the self-contained bundle ONCE at startup (models, snapshot row, quantile
+models, calibration, generator costs/capacities). No database, no API keys —
+everything the app needs to run anywhere is inside grid_forecast_models.joblib.
 """
 import os
-import threading
-import time
 import joblib
 import pandas as pd
 from flask import Flask, render_template, request, jsonify
@@ -23,67 +13,16 @@ from flask import Flask, render_template, request, jsonify
 from optimizer import cheapest_mix, carbon_sweep
 
 MODEL_PATH = os.environ.get("MODEL_PATH", "model/grid_forecast_models.joblib")
-GCS_BUCKET = os.environ.get("GCS_BUCKET")                      # unset = GCS mode OFF
-GCS_BLOB_NAME = os.environ.get("GCS_BLOB_NAME", "grid_forecast_models.joblib")
-RELOAD_INTERVAL_SECONDS = int(os.environ.get("RELOAD_INTERVAL_SECONDS", "300"))  # 5 min
 
 app = Flask(__name__)
 
-BUNDLE = None
-LOAD_ERROR = None
-_last_gcs_updated = None   # tracks which GCS version we've currently loaded
-
-
-def _download_from_gcs():
-    """Downloads the bundle from GCS to MODEL_PATH. Returns the blob's updated timestamp."""
-    from google.cloud import storage
-    client = storage.Client()
-    blob = client.bucket(GCS_BUCKET).blob(GCS_BLOB_NAME)
-    blob.reload()   # fetch fresh metadata (size, updated time) before downloading
-    os.makedirs(os.path.dirname(MODEL_PATH) or ".", exist_ok=True)
-    blob.download_to_filename(MODEL_PATH)
-    return blob.updated
-
-
-def _load_bundle_once():
-    """Loads (or reloads) the bundle. Swaps BUNDLE only after a successful load,
-    so a bad reload attempt can never wipe out a good, already-running bundle."""
-    global BUNDLE, LOAD_ERROR, _last_gcs_updated
-    try:
-        new_updated = _download_from_gcs() if GCS_BUCKET else None
-        new_bundle = joblib.load(MODEL_PATH)
-        BUNDLE = new_bundle          # single reference swap — see note on thread-safety below
-        LOAD_ERROR = None
-        _last_gcs_updated = new_updated
-        source = f"GCS (updated {new_updated})" if GCS_BUCKET else "local file"
-        print(f"[bundle] loaded successfully — {source}")
-    except Exception as e:  # noqa: BLE001 — report ANY load failure, never crash the process
-        if BUNDLE is None:   # only record the error if we have NOTHING usable loaded yet
-            LOAD_ERROR = f"{type(e).__name__}: {e}"
-        print(f"[bundle] load FAILED ({type(e).__name__}: {e}) — "
-              f"{'keeping previous bundle' if BUNDLE is not None else 'no bundle available'}")
-
-
-def _background_reload_loop():
-    """Only runs when GCS_BUCKET is set. Polls for a newer object and hot-swaps it in."""
-    from google.cloud import storage
-    client = storage.Client()
-    while True:
-        time.sleep(RELOAD_INTERVAL_SECONDS)
-        try:
-            blob = client.bucket(GCS_BUCKET).blob(GCS_BLOB_NAME)
-            blob.reload()
-            if _last_gcs_updated is None or blob.updated > _last_gcs_updated:
-                print(f"[bundle] newer version found on GCS ({blob.updated}) — reloading")
-                _load_bundle_once()
-        except Exception as e:  # noqa: BLE001 — a failed check must never crash the watcher thread
-            print(f"[bundle] background check failed ({type(e).__name__}: {e}) — will retry next interval")
-
-
-_load_bundle_once()   # initial load, synchronous — the app won't accept traffic until this runs
-
-if GCS_BUCKET:
-    threading.Thread(target=_background_reload_loop, daemon=True).start()
+# ---- Load once at startup ----------------------------------------------------
+try:
+    BUNDLE = joblib.load(MODEL_PATH)
+    LOAD_ERROR = None
+except Exception as e:
+    BUNDLE = None
+    LOAD_ERROR = f"{type(e).__name__}: {e}"
 
 REGIONS = BUNDLE["regions"] if BUNDLE else []
 HORIZONS = BUNDLE["horizons"] if BUNDLE else []
@@ -123,7 +62,8 @@ def _get_feature_row(region, horizon, override_features=None):
 
 
 def _get_quantiles(region, horizon):
-    """Return (P05_model, P50_model, P95_model, widen), or (None, None, None, None)
+    """
+    Return (P05_model, P50_model, P95_model, widen), or (None, None, None, None)
     if this region/horizon has no calibrated interval available.
 
     Handles BOTH bundle shapes:
@@ -372,11 +312,4 @@ def api_forecast_live():
 
 
 if __name__ == "__main__":
-    # debug=True must NEVER run in production — it exposes an interactive,
-    # PIN-protected code-execution console on any unhandled error. Controlled
-    # by an env var so it defaults safely OFF; gunicorn (your Procfile) never
-    # calls this at all, but this guards against ever running the file directly
-    # on a real server by mistake. threaded=True lets local testing actually
-    # exercise concurrent requests instead of silently queuing them one at a time.
-    debug_mode = os.environ.get("FLASK_DEBUG", "false").lower() == "true"
-    app.run(debug=debug_mode, threaded=True, port=int(os.environ.get("PORT", 5000)))
+    app.run(debug=True, port=5000)
