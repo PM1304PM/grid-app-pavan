@@ -308,6 +308,29 @@ def api_forecast_live():
         row["clean_pct"] = round(100 * row_clean / row_total, 1)
     out["live_sweep"] = live_sweep
 
+    # EIA comparison — their own day-ahead forecast, turned into a range using
+    # the historical error margin baked into the bundle. Only meaningful at
+    # 24h (EIA's forecast is a day-ahead product) — omitted at other horizons
+    # rather than misapplied. Non-fatal: a failure here never breaks the
+    # model's own forecast, which has already been computed above.
+    if horizon == 24:
+        try:
+            eia_series = lf.fetch_eia_dayahead_forecast(
+                region_cfg["eia_respondent"], eia_key, hours_ahead=horizon + 4)
+            target_ts = pd.to_datetime(out["target"])
+            eia_point = eia_series.reindex([target_ts]).iloc[0]
+            if pd.notna(eia_point):
+                margin = BUNDLE.get("eia_margin", {}).get(region)
+                eia_result = {"forecast_mwh": round(float(eia_point))}
+                if margin:
+                    eia_result["p05"] = round(float(eia_point) + margin["p05_offset"])
+                    eia_result["p95"] = round(float(eia_point) + margin["p95_offset"])
+                out["eia_comparison"] = eia_result
+            else:
+                out["eia_comparison"] = {"note": "EIA has not yet published a forecast for this exact target hour"}
+        except Exception as e:  # noqa: BLE001 — this is a bonus comparison, never fatal
+            out["eia_comparison"] = {"note": f"EIA comparison unavailable: {type(e).__name__}"}
+
     return jsonify(out)
 
 

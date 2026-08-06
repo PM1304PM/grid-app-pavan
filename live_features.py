@@ -96,6 +96,33 @@ def fetch_live_weather(weather_points, hours_ahead=192, max_retries=3, past_days
     return sum(frames)
 
 
+def fetch_eia_dayahead_forecast(eia_respondent, api_key, hours_ahead=48):
+    """Returns an hourly Series of EIA's OWN published day-ahead demand forecast,
+    from now through `hours_ahead` forward. Same API, same pattern as
+    fetch_recent_demand() — just type 'DF' (forecast) instead of 'D' (actual),
+    and looking forward instead of back."""
+    from datetime import datetime, timedelta, timezone
+    start = datetime.now(timezone.utc)
+    end = start + timedelta(hours=hours_ahead)
+
+    params = {
+        "api_key": api_key, "frequency": "hourly", "data[0]": "value",
+        "facets[respondent][]": eia_respondent, "facets[type][]": "DF",
+        "start": start.strftime("%Y-%m-%dT%H"), "end": end.strftime("%Y-%m-%dT%H"),
+        "sort[0][column]": "period", "sort[0][direction]": "asc", "length": 5000,
+    }
+    resp = requests.get(EIA_BASE + "/" + EIA_REGION_ROUTE, params=params, timeout=20)
+    resp.raise_for_status()
+    rows = resp.json().get("response", {}).get("data", [])
+    if not rows:
+        raise RuntimeError(f"[live_features] no EIA day-ahead forecast returned for {eia_respondent}")
+    df = pd.DataFrame(rows)
+    df["period"] = pd.to_datetime(df["period"], utc=True)
+    s = df.set_index("period")["value"].astype(float).sort_index()
+    s.name = "eia_forecast_mwh"
+    return s
+
+
 def fetch_recent_demand(eia_respondent, api_key, lookback_hours=400):
     """Returns an hourly Series of actual demand_mwh, most recent `lookback_hours`."""
     from datetime import datetime, timedelta, timezone

@@ -1,0 +1,46 @@
+# cloudbuild.yaml — runs automatically on every push to main, once the
+# Cloud Build trigger (set up separately, via Console) is connected.
+#
+# Mirrors EXACTLY the manual `gcloud run deploy` command already confirmed
+# working — same secrets, same env vars, same memory/cpu/timeout. If you
+# ever change those manually again, update this file to match, or the two
+# will silently drift apart.
+
+steps:
+  # 1. Build the image using the existing Dockerfile — explicit, not Cloud
+  #    Run's --source auto-detection, to avoid ever hitting the
+  #    Buildpacks-vs-Dockerfile ambiguity that caused problems before.
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '-t'
+      - 'us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/grid-demand-optimizer:$COMMIT_SHA'
+      - '.'
+
+  # 2. Push it to Artifact Registry (the same repo already created earlier).
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'push'
+      - 'us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/grid-demand-optimizer:$COMMIT_SHA'
+
+  # 3. Deploy to Cloud Run — same flags as the manual deploy command.
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - 'grid-demand-optimizer'
+      - '--image=us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/grid-demand-optimizer:$COMMIT_SHA'
+      - '--region=us-central1'
+      - '--allow-unauthenticated'
+      - '--set-secrets=EIA_API_KEY=eia-api-key:latest'
+      - '--set-env-vars=GCS_BUCKET=mimetic-surf-477220-p6-grid-models,GCS_BLOB_NAME=grid_forecast_models.joblib,RELOAD_INTERVAL_SECONDS=300'
+      - '--memory=1Gi'
+      - '--cpu=1'
+      - '--timeout=90'
+
+images:
+  - 'us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/grid-demand-optimizer:$COMMIT_SHA'
+
+options:
+  logging: CLOUD_LOGGING_ONLY
