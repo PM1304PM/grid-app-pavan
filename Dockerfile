@@ -7,6 +7,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     && rm -rf /var/lib/apt/lists/*
 
+# Force unbuffered stdout/stderr — without this, plain print() statements can
+# sit invisibly in an internal buffer and never reach Cloud Run's log
+# collector while the process keeps running, even though the code is
+# genuinely executing. This was silently hiding every diagnostic print in
+# this app (bundle load status, EIA comparison errors) — confirmed directly:
+# the xgboost unpickling warning (stderr, unbuffered) appeared in logs while
+# our own print() calls (stdout, buffered) never did, in the same request.
+ENV PYTHONUNBUFFERED=1
+
 WORKDIR /app
 
 # Install dependencies first (separate layer — only re-runs on requirements.txt
