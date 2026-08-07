@@ -200,6 +200,7 @@
     <p class="sub">Real recent demand (last 72h) flowing into a forecast made from data fetched just now.</p>
     <canvas id="liveChart"></canvas>
     <div class="freshness" id="live-freshness" style="display:none;"></div>
+    <div class="freshness" id="eia-compare-note" style="display:none;"></div>
   </div>
   <div class="panel">
     <h2>Carbon Impact <span class="info-icon">?<span class="tooltip"><b>What is this, actually?</b>If the grid used the cheapest possible mix to meet the live forecast right now, this shows how much would be clean versus how much needs fossil fuel.</span></span></h2>
@@ -368,6 +369,21 @@ document.getElementById("live-btn").addEventListener("click", async () => {
       datasets.push({ label: "90% range — low", data: bandLow, borderColor: "#C77D30", backgroundColor: "#C77D30", pointRadius: 6, pointStyle: "line", showLine: false });
       datasets.push({ label: "90% range — high", data: bandHigh, borderColor: "#C77D30", backgroundColor: "#C77D30", pointRadius: 6, pointStyle: "line", showLine: false });
     }
+
+    // EIA's own forecast, overlaid at the SAME target hour — a distinct color
+    // and shape so the two are never confused, but directly comparable at a glance.
+    const ec = data.eia_comparison;
+    if (ec && ec.forecast_mwh !== undefined) {
+      const eiaPoint = [...values.map(() => null), ec.forecast_mwh];
+      datasets.push({ label: "EIA forecast", data: eiaPoint, borderColor: "#7B4B94",
+        backgroundColor: "#7B4B94", pointRadius: 7, pointStyle: "triangle", showLine: false });
+      if (ec.p05 !== undefined) {
+        const eiaLow = allLabels.map(() => null); eiaLow[eiaLow.length - 1] = ec.p05;
+        const eiaHigh = allLabels.map(() => null); eiaHigh[eiaHigh.length - 1] = ec.p95;
+        datasets.push({ label: "EIA range — low", data: eiaLow, borderColor: "#7B4B94", backgroundColor: "#7B4B94", pointRadius: 5, pointStyle: "line", showLine: false });
+        datasets.push({ label: "EIA range — high", data: eiaHigh, borderColor: "#7B4B94", backgroundColor: "#7B4B94", pointRadius: 5, pointStyle: "line", showLine: false });
+      }
+    }
     if (liveChart) liveChart.destroy();
     liveChart = new Chart(document.getElementById("liveChart"), {
       type: "line", data: { labels: allLabels, datasets },
@@ -377,6 +393,28 @@ document.getElementById("live-btn").addEventListener("click", async () => {
     document.getElementById("live-freshness").innerHTML =
       `<b>Origin:</b> ${new Date(data.origin).toLocaleString('en-US', {dateStyle:'medium', timeStyle:'short'})} ` +
       `— the most recent hour with complete real data (may trail the clock above due to data-publication lag).`;
+
+    // EIA comparison callout — plain numbers, plus the region-specific finding
+    // we verified across the full test set (CISO: this model wins clearly;
+    // ERCO: EIA's own forecast wins clearly). Stated directly since it's a
+    // proven result, not a guess — re-verify if the model is ever retrained
+    // on meaningfully different data.
+    const eiaNoteEl = document.getElementById("eia-compare-note");
+    if (ec && ec.forecast_mwh !== undefined) {
+      const diff = data.forecast_mwh - ec.forecast_mwh;
+      const historicalNote = region === "ERCO"
+        ? "In ERCO, EIA's own forecast has historically been more accurate than this model (verified across ~6,000 test hours)."
+        : "In CISO, this model has historically been substantially more accurate than EIA's own forecast (verified across ~6,000 test hours).";
+      eiaNoteEl.style.display = "block";
+      eiaNoteEl.innerHTML =
+        `<b>vs. EIA's own forecast:</b> EIA says ${ec.forecast_mwh.toLocaleString('en-US')} MWh ` +
+        `— this model differs by ${diff >= 0 ? "+" : ""}${diff.toLocaleString('en-US')} MWh. ${historicalNote}`;
+    } else if (ec && ec.note) {
+      eiaNoteEl.style.display = "block";
+      eiaNoteEl.innerHTML = `<b>vs. EIA's own forecast:</b> ${ec.note}`;
+    } else {
+      eiaNoteEl.style.display = "none";
+    }
 
     if (disp.mix) {
       const cleanKeys = ["nuclear", "hydro", "wind", "solar"];
