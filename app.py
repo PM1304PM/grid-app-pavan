@@ -329,7 +329,8 @@ def api_forecast_live():
             else:
                 out["eia_comparison"] = {"note": "EIA has not yet published a forecast for this exact target hour"}
         except Exception as e:  # noqa: BLE001 — this is a bonus comparison, never fatal
-            out["eia_comparison"] = {"note": f"EIA comparison unavailable: {type(e).__name__}"}
+            print(f"[eia_comparison] failed: {type(e).__name__}: {e}")
+            out["eia_comparison"] = {"note": f"EIA comparison unavailable: {type(e).__name__}: {e}"}
 
     return jsonify(out)
 
