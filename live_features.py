@@ -96,14 +96,20 @@ def fetch_live_weather(weather_points, hours_ahead=192, max_retries=3, past_days
     return sum(frames)
 
 
-def fetch_eia_dayahead_forecast(eia_respondent, api_key, hours_ahead=48):
+def fetch_eia_dayahead_forecast(eia_respondent, api_key, hours_ahead=48, hours_back=72):
     """Returns an hourly Series of EIA's OWN published day-ahead demand forecast,
-    from now through `hours_ahead` forward. Same API, same pattern as
-    fetch_recent_demand() — just type 'DF' (forecast) instead of 'D' (actual),
-    and looking forward instead of back."""
+    covering `hours_back` before now through `hours_ahead` forward.
+
+    hours_back matters specifically because EIA's publication lag varies by
+    respondent, sometimes substantially: measured directly, CISO's most recent
+    published point trailed real time by under an hour, while ERCO's trailed by
+    over 24 hours. A forward-only query (the original design) caught nothing at
+    all for ERCO — not "missing this hour," genuinely zero rows returned.
+    hours_back=72 gives comfortable margin above the worst lag observed so far."""
     from datetime import datetime, timedelta, timezone
-    start = datetime.now(timezone.utc)
-    end = start + timedelta(hours=hours_ahead)
+    now = datetime.now(timezone.utc)
+    start = now - timedelta(hours=hours_back)
+    end = now + timedelta(hours=hours_ahead)
 
     params = {
         "api_key": api_key, "frequency": "hourly", "data[0]": "value",
