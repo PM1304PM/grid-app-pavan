@@ -1,0 +1,22 @@
+# Extra packages needed to run Notebook_for_Pavan_capstone.ipynb locally.
+# The Flask app only needs requirements.txt.
+#
+# Version notes for local execution:
+# - Use Python 3.11 or 3.12. TensorFlow / XGBoost wheels are not assumed for 3.13+.
+# - requirements.txt pins xgboost==3.2.0 for the Flask app. The committed
+#   model/grid_forecast_models.joblib bundle was exported with xgboost 3.3.0.
+#   Loading still works, but XGBoost prints a serialization warning. Re-running
+#   the notebook export cell writes a new bundle with the installed version.
+# - Native Windows TensorFlow is CPU-only (GPU needs WSL2 or DirectML).
+-r requirements.txt
+
+numpy>=2
+matplotlib>=3.8
+statsmodels>=0.14
+shap>=0.45
+tensorflow>=2.16
+protobuf>=6.31.1,<8
+jupyter>=1.0
+ipykernel>=6.29
+notebook>=7.0
+

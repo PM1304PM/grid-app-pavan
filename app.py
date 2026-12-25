@@ -20,6 +20,25 @@ from flask import Flask, render_template, request, jsonify
 
 from optimizer import cheapest_mix, carbon_sweep
 
+
+def _load_dotenv(env_path):
+    """Load KEY=VALUE pairs from a local .env file without overriding real env vars."""
+    if not os.path.isfile(env_path):
+        return
+    with open(env_path, encoding="utf-8") as f:
+        for raw in f:
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            key = key.strip()
+            value = value.strip().strip('"').strip("'")
+            if key:
+                os.environ.setdefault(key, value)
+
+
+_load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+
 MODEL_PATH = os.environ.get("MODEL_PATH", "model/grid_forecast_models.joblib")
 GCS_BUCKET = os.environ.get("GCS_BUCKET")                      # unset = GCS mode OFF
 GCS_BLOB_NAME = os.environ.get("GCS_BLOB_NAME", "grid_forecast_models.joblib")

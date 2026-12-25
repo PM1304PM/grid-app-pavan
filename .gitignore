@@ -31,7 +31,7 @@ env/
 
 # ============================================================
 # Data — the SQLite DB is large, regenerable, and belongs in
-# Drive/local storage, not source control.
+# local storage, not source control.
 # ============================================================
 *.sqlite
 *.sqlite3

@@ -216,9 +216,30 @@ python app.py
 
 Open `http://127.0.0.1:5000`.
 
+### Notebook (local)
+
+The training notebook runs on this machine and writes artifacts under `data/` and `model/`. Use Python 3.11 or 3.12.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+
+pip install -r requirements.txt
+pip install -r requirements-notebook.txt
+
+copy .env.example .env             # Windows
+# cp .env.example .env             # macOS / Linux
+# then put your EIA key in .env as EIA_API_KEY=...
+
+jupyter notebook Notebook_for_Pavan_capstone.ipynb
+```
+
+Leave `EIA_API_KEY = ""` in the notebook. If `.env` or the environment has a key, the configuration cell loads it. Without a key, ingestion uses the synthetic-demand fallback so the rest of the notebook can still run.
+
 The dashboard runs from the bundled model snapshot with no configuration. For
-**live forecasting** (fetching current weather and demand at request time), set
-a free [EIA API key](https://www.eia.gov/opendata/):
+**live forecasting** (fetching current weather and demand at request time), put
+a free [EIA API key](https://www.eia.gov/opendata/) in `.env` as
+`EIA_API_KEY=...`. The app loads `.env` at startup. You can also export it:
 
 ```bash
 export EIA_API_KEY=your_key_here   # Windows PowerShell: $env:EIA_API_KEY="your_key_here"
